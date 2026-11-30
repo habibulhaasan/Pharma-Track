@@ -471,7 +471,7 @@ export async function downloadYearReportPDF(opts: YearReportPDFOptions) {
     },
   });
 }
-(pdf, lh, logo, kindLabel, year, p, idx, products.length, generatedLabel);
+drawProductPage(pdf, lh, logo, kindLabel, year, p, idx, products.length, generatedLabel);
     });
   }
 
