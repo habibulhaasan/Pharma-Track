@@ -235,13 +235,13 @@ function drawProductPage(
   let y = drawLetterhead(pdf, lh, logo, pageW, margin, logoSize, generatedLabel);
 
   // --- Insert product name centered before the table ---
-  // Use a slightly larger font for the title
   const titleFontSize = 12;
+  pdf.setFont("helvetica", "bold");
   pdf.setFontSize(titleFontSize);
-  const titleY = y + 6; // small offset after the letterhead
-  pdf.text(product.brandName, pageW / 2, titleY, { align: "center" });
-  // Move the cursor down after drawing the title
-  y = titleY + titleFontSize * 0.8;
+  pdf.setTextColor(20, 20, 20);
+  const titleY = y + 5;
+  pdf.text(p.brandName, pageW / 2, titleY, { align: "center" });
+  y = titleY + 5;
 
   // *** Removed report heading, period label, product banner, and summary cards ***
   // Now we directly render the table.
@@ -276,8 +276,10 @@ function drawProductPage(
     ];
   });
 
-  // Add a few blank rows for hand‑written values (e.g., 5 rows)
-  const blankRowsCount = 5;
+  // Fill remaining space on the single page with blank rows for hand-written values
+  const estRowH = fontSize * 0.42 + vPad * 2 + 0.2;
+  const maxBodyRows = Math.max(0, Math.floor((pageH - 15 - y) / estRowH) - 1);
+  const blankRowsCount = Math.max(0, maxBodyRows - rowCount);
   for (let i = 0; i < blankRowsCount; i++) {
     bodyRows.push(["", "", "", "", ""]);
   }
@@ -375,121 +377,7 @@ export async function downloadYearReportPDF(opts: YearReportPDFOptions) {
       if (idx > 0) {
         pdf.addPage();
       }
-      function drawProductPage(
-  pdf: jsPDF,
-  lh: Letterhead,
-  logo: string | null,
-  kindLabel: string,
-  year: number | "all",
-  p: PdfProduct,
-  productIdx: number,
-  totalProducts: number,
-  generatedLabel: string
-) {
-  const pageW = pdf.internal.pageSize.getWidth();
-  const pageH = pdf.internal.pageSize.getHeight();
-  const margin = 12;
-  const rowCount = p.months.length;
-
-  // Adapt vertical metrics so each product fits cleanly on ONE single A4 page
-  const isCompact = rowCount > 16;
-  const isUltraCompact = rowCount > 26;
-  const logoSize = isUltraCompact ? 13.5 : isCompact ? 15.5 : 18;
-  const cardH = isUltraCompact ? 8.5 : isCompact ? 9.5 : 10.5;
-  const bannerH = isUltraCompact ? 10.5 : 12;
-
-  let y = drawLetterhead(pdf, lh, logo, pageW, margin, logoSize, generatedLabel);
-
-  // --- Insert product name centered before the table ---
-  // Use a slightly larger font for the title
-  const titleFontSize = 12;
-  pdf.setFontSize(titleFontSize);
-  const titleY = y + 6; // small offset after the letterhead
-  pdf.text(product.brandName, pageW / 2, titleY, { align: "center" });
-  // Move the cursor down after drawing the title
-  y = titleY + titleFontSize * 0.8;
-
-  // *** Removed report heading, period label, product banner, and summary cards ***
-  // Now we directly render the table.
-
-  // Adaptive table sizing so all months fit cleanly on this single page
-  const availH = pageH - 13 - y;
-  const totalTableRows = Math.max(rowCount + 2, 3);
-  let fontSize = 8.5;
-  let vPad = 2.1;
-
-  if (rowCount > 24) {
-    const maxRowH = availH / totalTableRows;
-    fontSize = maxRowH < 4.5 ? 6.2 : maxRowH < 5.5 ? 6.8 : 7.3;
-    vPad = Math.max(0.45, Math.min(1.2, (maxRowH - fontSize * 0.38) / 2));
-  } else if (rowCount > 15) {
-    fontSize = 7.8;
-    vPad = 1.35;
-  }
-
-  const fallbackYear = typeof year === "number" ? year : new Date().getFullYear();
-
-  // Prepare body rows with month abbreviation and add blank rows for handwritten entries
-  const bodyRows = p.months.map((m) => {
-    const mYear = m.year ?? fallbackYear;
-    const monthLabel = `${MONTHS_SHORT[m.month - 1]}-${mYear}`;
-    return [
-      monthLabel,
-      fmt(m.opening),
-      m.in > 0 ? `+${fmt(m.in)}` : "–",
-      m.out > 0 ? `-${fmt(m.out)}` : "–",
-      fmt(m.closing),
-    ];
-  });
-
-  // Add a few blank rows for hand‑written values (e.g., 5 rows)
-  const blankRowsCount = 5;
-  for (let i = 0; i < blankRowsCount; i++) {
-    bodyRows.push(["", "", "", "", ""]);
-  }
-
-  autoTable(pdf, {
-    startY: y,
-    tableWidth: pageW - margin * 2,
-    margin: { left: margin, right: margin, bottom: 12 },
-    head: [["Month", "Opening", "IN", "OUT", "Balance"]],
-    body: bodyRows,
-    // No foot row as user requested a plain report without totals
-    theme: "grid",
-    styles: {
-      fontSize,
-      cellPadding: { top: vPad, bottom: vPad, left: 2.5, right: 2.5 },
-      lineColor: [215, 220, 226],
-      lineWidth: 0.15,
-      textColor: [35, 35, 35],
-    },
-    alternateRowStyles: { fillColor: [250, 251, 252] },
-    headStyles: { fillColor: [31, 41, 55], textColor: 255, halign: "right", fontStyle: "bold" },
-    columnStyles: {
-      0: { halign: "left", cellWidth: 54 },
-      1: { halign: "right", cellWidth: 33 },
-      2: { halign: "right", cellWidth: 33 },
-      3: { halign: "right", cellWidth: 33 },
-      4: { halign: "right", cellWidth: 33, fontStyle: "bold" },
-    },
-    didParseCell: (d) => {
-      if ((d.section === "head" || d.section === "foot") && d.column.index === 0) {
-        d.cell.styles.halign = "left";
-      }
-      if (d.section === "body" || d.section === "foot") {
-        if (d.column.index === 2 && String(d.cell.raw).startsWith("+")) {
-          d.cell.styles.textColor = [22, 128, 61];
-          d.cell.styles.fontStyle = "bold";
-        }
-        if (d.column.index === 3 && String(d.cell.raw).startsWith("-")) {
-          d.cell.styles.textColor = [185, 28, 28];
-          d.cell.styles.fontStyle = "bold";
-        }
-      }
-    },
-  });
-}
-drawProductPage(pdf, lh, logo, kindLabel, year, p, idx, products.length, generatedLabel);
+      drawProductPage(pdf, lh, logo, kindLabel, year, p, idx, products.length, generatedLabel);
     });
   }
 
@@ -514,121 +402,7 @@ export async function downloadProductMonthlyPDF(opts: ProductReportPDFOptions) {
   const logo = await loadImageAsBase64(lh.logoUrl);
 
   const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-  function drawProductPage(
-  pdf: jsPDF,
-  lh: Letterhead,
-  logo: string | null,
-  kindLabel: string,
-  year: number | "all",
-  p: PdfProduct,
-  productIdx: number,
-  totalProducts: number,
-  generatedLabel: string
-) {
-  const pageW = pdf.internal.pageSize.getWidth();
-  const pageH = pdf.internal.pageSize.getHeight();
-  const margin = 12;
-  const rowCount = p.months.length;
-
-  // Adapt vertical metrics so each product fits cleanly on ONE single A4 page
-  const isCompact = rowCount > 16;
-  const isUltraCompact = rowCount > 26;
-  const logoSize = isUltraCompact ? 13.5 : isCompact ? 15.5 : 18;
-  const cardH = isUltraCompact ? 8.5 : isCompact ? 9.5 : 10.5;
-  const bannerH = isUltraCompact ? 10.5 : 12;
-
-  let y = drawLetterhead(pdf, lh, logo, pageW, margin, logoSize, generatedLabel);
-
-  // --- Insert product name centered before the table ---
-  // Use a slightly larger font for the title
-  const titleFontSize = 12;
-  pdf.setFontSize(titleFontSize);
-  const titleY = y + 6; // small offset after the letterhead
-  pdf.text(product.brandName, pageW / 2, titleY, { align: "center" });
-  // Move the cursor down after drawing the title
-  y = titleY + titleFontSize * 0.8;
-
-  // *** Removed report heading, period label, product banner, and summary cards ***
-  // Now we directly render the table.
-
-  // Adaptive table sizing so all months fit cleanly on this single page
-  const availH = pageH - 13 - y;
-  const totalTableRows = Math.max(rowCount + 2, 3);
-  let fontSize = 8.5;
-  let vPad = 2.1;
-
-  if (rowCount > 24) {
-    const maxRowH = availH / totalTableRows;
-    fontSize = maxRowH < 4.5 ? 6.2 : maxRowH < 5.5 ? 6.8 : 7.3;
-    vPad = Math.max(0.45, Math.min(1.2, (maxRowH - fontSize * 0.38) / 2));
-  } else if (rowCount > 15) {
-    fontSize = 7.8;
-    vPad = 1.35;
-  }
-
-  const fallbackYear = typeof year === "number" ? year : new Date().getFullYear();
-
-  // Prepare body rows with month abbreviation and add blank rows for handwritten entries
-  const bodyRows = p.months.map((m) => {
-    const mYear = m.year ?? fallbackYear;
-    const monthLabel = `${MONTHS_SHORT[m.month - 1]}-${mYear}`;
-    return [
-      monthLabel,
-      fmt(m.opening),
-      m.in > 0 ? `+${fmt(m.in)}` : "–",
-      m.out > 0 ? `-${fmt(m.out)}` : "–",
-      fmt(m.closing),
-    ];
-  });
-
-  // Add a few blank rows for hand‑written values (e.g., 5 rows)
-  const blankRowsCount = 5;
-  for (let i = 0; i < blankRowsCount; i++) {
-    bodyRows.push(["", "", "", "", ""]);
-  }
-
-  autoTable(pdf, {
-    startY: y,
-    tableWidth: pageW - margin * 2,
-    margin: { left: margin, right: margin, bottom: 12 },
-    head: [["Month", "Opening", "IN", "OUT", "Balance"]],
-    body: bodyRows,
-    // No foot row as user requested a plain report without totals
-    theme: "grid",
-    styles: {
-      fontSize,
-      cellPadding: { top: vPad, bottom: vPad, left: 2.5, right: 2.5 },
-      lineColor: [215, 220, 226],
-      lineWidth: 0.15,
-      textColor: [35, 35, 35],
-    },
-    alternateRowStyles: { fillColor: [250, 251, 252] },
-    headStyles: { fillColor: [31, 41, 55], textColor: 255, halign: "right", fontStyle: "bold" },
-    columnStyles: {
-      0: { halign: "left", cellWidth: 54 },
-      1: { halign: "right", cellWidth: 33 },
-      2: { halign: "right", cellWidth: 33 },
-      3: { halign: "right", cellWidth: 33 },
-      4: { halign: "right", cellWidth: 33, fontStyle: "bold" },
-    },
-    didParseCell: (d) => {
-      if ((d.section === "head" || d.section === "foot") && d.column.index === 0) {
-        d.cell.styles.halign = "left";
-      }
-      if (d.section === "body" || d.section === "foot") {
-        if (d.column.index === 2 && String(d.cell.raw).startsWith("+")) {
-          d.cell.styles.textColor = [22, 128, 61];
-          d.cell.styles.fontStyle = "bold";
-        }
-        if (d.column.index === 3 && String(d.cell.raw).startsWith("-")) {
-          d.cell.styles.textColor = [185, 28, 28];
-          d.cell.styles.fontStyle = "bold";
-        }
-      }
-    },
-  });
-}
-drawProductPage(pdf, lh, logo, kindLabel, year, product, 0, 1, generatedLabel);
+  drawProductPage(pdf, lh, logo, kindLabel, year, product, 0, 1, generatedLabel);
   addFooters(pdf, kindLabel, scopeShort, [product]);
 
   const safeBrand = product.brandName.replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_-]/g, "");
