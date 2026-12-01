@@ -234,6 +234,15 @@ function drawProductPage(
 
   let y = drawLetterhead(pdf, lh, logo, pageW, margin, logoSize, generatedLabel);
 
+  // --- Insert product name centered before the table ---
+  // Use a slightly larger font for the title
+  const titleFontSize = 12;
+  pdf.setFontSize(titleFontSize);
+  const titleY = y + 6; // small offset after the letterhead
+  pdf.text(product.brandName, pageW / 2, titleY, { align: "center" });
+  // Move the cursor down after drawing the title
+  y = titleY + titleFontSize * 0.8;
+
   // *** Removed report heading, period label, product banner, and summary cards ***
   // Now we directly render the table.
 
@@ -391,6 +400,15 @@ export async function downloadYearReportPDF(opts: YearReportPDFOptions) {
 
   let y = drawLetterhead(pdf, lh, logo, pageW, margin, logoSize, generatedLabel);
 
+  // --- Insert product name centered before the table ---
+  // Use a slightly larger font for the title
+  const titleFontSize = 12;
+  pdf.setFontSize(titleFontSize);
+  const titleY = y + 6; // small offset after the letterhead
+  pdf.text(product.brandName, pageW / 2, titleY, { align: "center" });
+  // Move the cursor down after drawing the title
+  y = titleY + titleFontSize * 0.8;
+
   // *** Removed report heading, period label, product banner, and summary cards ***
   // Now we directly render the table.
 
@@ -521,6 +539,15 @@ export async function downloadProductMonthlyPDF(opts: ProductReportPDFOptions) {
 
   let y = drawLetterhead(pdf, lh, logo, pageW, margin, logoSize, generatedLabel);
 
+  // --- Insert product name centered before the table ---
+  // Use a slightly larger font for the title
+  const titleFontSize = 12;
+  pdf.setFontSize(titleFontSize);
+  const titleY = y + 6; // small offset after the letterhead
+  pdf.text(product.brandName, pageW / 2, titleY, { align: "center" });
+  // Move the cursor down after drawing the title
+  y = titleY + titleFontSize * 0.8;
+
   // *** Removed report heading, period label, product banner, and summary cards ***
   // Now we directly render the table.
 
@@ -601,7 +628,7 @@ export async function downloadProductMonthlyPDF(opts: ProductReportPDFOptions) {
     },
   });
 }
-(pdf, lh, logo, kindLabel, year, product, 0, 1, generatedLabel);
+drawProductPage(pdf, lh, logo, kindLabel, year, product, 0, 1, generatedLabel);
   addFooters(pdf, kindLabel, scopeShort, [product]);
 
   const safeBrand = product.brandName.replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_-]/g, "");
