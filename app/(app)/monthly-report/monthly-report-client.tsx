@@ -73,7 +73,7 @@ export function MonthlyReportClient({ products }: { products: Product[] }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [hideInactive, setHideInactive] = useState(true);
   const [dlMenu, setDlMenu] = useState(false);
-  const [busy, setBusy] = useState<"" | "pdf-all" | "pdf-product" | "xlsx-year" | "xlsx-view">("");
+  const [busy, setBusy] = useState<"" | "pdf-all" | "pdf-product" | "pdf-month" | "xlsx-year" | "xlsx-view">("");
   const [rowPdfId, setRowPdfId] = useState<string>("");
 
   const activeProductScope: YearScope = allMonths ? "all" : year;
@@ -226,6 +226,33 @@ export function MonthlyReportClient({ products }: { products: Product[] }) {
     }
   }
 
+  // ── By-month PDF: 12 months of a year, each month listing all products ─
+  async function downloadByMonthPDF(targetYear: number) {
+    setDlMenu(false);
+    setBusy("pdf-month");
+    try {
+      const res = await getAllProductsYearReportAction(kind, targetYear);
+      if (!res.success) { alert(res.error); return; }
+      const byId = new Map(res.data.map((d) => [d.productId, d.months]));
+      const pdfProducts = products
+        .map((p) => ({ p, months: byId.get(p.id) }))
+        .filter((x): x is { p: Product; months: ProductMonthRow[] } => {
+          if (!x.months || x.months.length === 0) return false;
+          const tin = x.months.reduce((a, m) => a + m.in, 0);
+          const tout = x.months.reduce((a, m) => a + m.out, 0);
+          return !(x.months[0].opening === 0 && tin === 0 && tout === 0);
+        })
+        .map(({ p, months }) => ({ brandName: p.brandName, genericName: p.genericName, unit: p.unit, months }));
+      const { downloadByMonthReportPDF } = await import("@/lib/monthly-report-pdf");
+      await downloadByMonthReportPDF({ kind, year: targetYear, products: pdfProducts });
+    } catch (err) {
+      console.error(err);
+      alert(`PDF export failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setBusy("");
+    }
+  }
+
   // ── Excel: whole year / all months, or whatever is on screen ───────────
   async function downloadXlsx(scope: "year" | "view", yearOverride?: YearScope) {
     setDlMenu(false);
@@ -362,6 +389,14 @@ export function MonthlyReportClient({ products }: { products: Product[] }) {
                     <span>
                       <span className="block font-medium">PDF — all products, {year}</span>
                       <span className="block text-muted-foreground text-[10px] mt-0.5">One product per page · 12 months each</span>
+                    </span>
+                  </button>
+                  <button onClick={() => downloadByMonthPDF(year)}
+                    className="w-full flex items-start gap-2 text-left px-3 py-2.5 text-xs hover:bg-muted/50 border-b">
+                    <FileText className="h-4 w-4 text-primary mt-0.5 shrink-0" />
+                    <span>
+                      <span className="block font-medium">PDF — by month, {year}</span>
+                      <span className="block text-muted-foreground text-[10px] mt-0.5">12 months of {year} · all products per month</span>
                     </span>
                   </button>
                   <button onClick={() => downloadXlsx("year", mode === "product" && allMonths ? "all" : year)}

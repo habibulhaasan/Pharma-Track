@@ -42,6 +42,12 @@ export interface ProductReportPDFOptions {
   product: PdfProduct;
 }
 
+export interface ByMonthReportPDFOptions {
+  kind: "main" | "pharmacy";
+  year: number;
+  products: PdfProduct[];
+}
+
 interface Letterhead {
   logoUrl: string;
   officeName: string;
@@ -408,4 +414,140 @@ export async function downloadProductMonthlyPDF(opts: ProductReportPDFOptions) {
   const safeBrand = product.brandName.replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_-]/g, "");
   const fileScope = year === "all" ? "AllMonths" : String(year);
   pdf.save(`MonthlyReport_${safeBrand}_${kindLabel.replace(" ", "")}_${fileScope}.pdf`);
+}
+
+/** By-month PDF for a full year (Jan–Dec): each month lists all products. */
+export async function downloadByMonthReportPDF(opts: ByMonthReportPDFOptions) {
+  const { kind, year, products } = opts;
+  const kindLabel = kind === "main" ? "Main Stock" : "Pharmacy";
+  const scopeShort = String(year);
+  const generatedLabel = `Generated: ${new Date().toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  })}`;
+
+  const lh = await fetchLetterhead();
+  const logo = await loadImageAsBase64(lh.logoUrl);
+
+  const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const pageW = pdf.internal.pageSize.getWidth();
+  const pageH = pdf.internal.pageSize.getHeight();
+  const margin = 12;
+
+  if (products.length === 0) {
+    const y = drawLetterhead(pdf, lh, logo, pageW, margin, 18, generatedLabel);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(12);
+    pdf.setTextColor(20, 20, 20);
+    pdf.text(`Monthly Stock Report — ${scopeShort}`, margin, y + 6);
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(10);
+    pdf.setTextColor(120, 120, 120);
+    pdf.text("No stock movement found for this period.", margin, y + 15);
+  } else {
+    for (let m = 1; m <= 12; m++) {
+      if (m > 1) {
+        pdf.addPage();
+      }
+
+      const yStart = drawLetterhead(pdf, lh, logo, pageW, margin, 18, generatedLabel);
+      const monthLabel = `${MONTHS_SHORT[m - 1]}-${year}`;
+
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(12);
+      pdf.setTextColor(20, 20, 20);
+      const titleY = yStart + 5;
+      pdf.text(monthLabel, pageW / 2, titleY, { align: "center" });
+      const tableStartY = titleY + 5;
+
+      const fontSize = 8.5;
+      const vPad = 1.9;
+      const estRowH = fontSize * 0.42 + vPad * 2 + 0.2;
+
+      const bodyRows: (string | number)[][] = products
+        .map((p) => ({
+          p,
+          entry: p.months.find((x) => x.month === m && (x.year ?? year) === year),
+        }))
+        .filter(({ entry }) => (entry?.in ?? 0) > 0 || (entry?.out ?? 0) > 0)
+        .map(({ p, entry }, idx) => {
+          const opening = entry?.opening ?? 0;
+          const tin = entry?.in ?? 0;
+          const tout = entry?.out ?? 0;
+          const closing = entry?.closing ?? 0;
+          return [
+            idx + 1,
+            p.brandName,
+            fmt(opening),
+            tin > 0 ? `+${fmt(tin)}` : "–",
+            tout > 0 ? `-${fmt(tout)}` : "–",
+            fmt(closing),
+          ];
+        });
+
+      // Fill remaining space on the last page of this month with blank rows for handwritten entries
+      const firstPageH = pageH - 15 - tableStartY;
+      const rowsOnFirst = Math.max(1, Math.floor(firstPageH / estRowH) - 1);
+      const nextPageH = pageH - 15 - margin;
+      const rowsPerNext = Math.max(1, Math.floor(nextPageH / estRowH) - 1);
+
+      let blankRowsCount = 0;
+      if (bodyRows.length <= rowsOnFirst) {
+        blankRowsCount = Math.max(0, rowsOnFirst - bodyRows.length);
+      } else {
+        const rem = (bodyRows.length - rowsOnFirst) % rowsPerNext;
+        blankRowsCount = rem === 0 ? 0 : rowsPerNext - rem;
+      }
+
+      for (let i = 0; i < blankRowsCount; i++) {
+        bodyRows.push(["", "", "", "", "", ""]);
+      }
+
+      autoTable(pdf, {
+        startY: tableStartY,
+        tableWidth: pageW - margin * 2,
+        margin: { top: margin, left: margin, right: margin, bottom: 12 },
+        head: [["#", "Product", "Opening", "IN", "OUT", "Balance"]],
+        body: bodyRows,
+        theme: "grid",
+        styles: {
+          fontSize,
+          cellPadding: { top: vPad, bottom: vPad, left: 2.2, right: 2.2 },
+          lineColor: [215, 220, 226],
+          lineWidth: 0.15,
+          textColor: [35, 35, 35],
+        },
+        alternateRowStyles: { fillColor: [250, 251, 252] },
+        headStyles: { fillColor: [31, 41, 55], textColor: 255, halign: "right", fontStyle: "bold" },
+        columnStyles: {
+          0: { halign: "center", cellWidth: 10 },
+          1: { halign: "left", cellWidth: 66 },
+          2: { halign: "right", cellWidth: 27.5 },
+          3: { halign: "right", cellWidth: 27.5 },
+          4: { halign: "right", cellWidth: 27.5 },
+          5: { halign: "right", cellWidth: 27.5, fontStyle: "bold" },
+        },
+        didParseCell: (d) => {
+          if (d.section === "head") {
+            if (d.column.index === 0) d.cell.styles.halign = "center";
+            if (d.column.index === 1) d.cell.styles.halign = "left";
+          }
+          if (d.section === "body") {
+            if (d.column.index === 3 && String(d.cell.raw).startsWith("+")) {
+              d.cell.styles.textColor = [22, 128, 61];
+              d.cell.styles.fontStyle = "bold";
+            }
+            if (d.column.index === 4 && String(d.cell.raw).startsWith("-")) {
+              d.cell.styles.textColor = [185, 28, 28];
+              d.cell.styles.fontStyle = "bold";
+            }
+          }
+        },
+      });
+    }
+  }
+
+  addFooters(pdf, kindLabel, scopeShort, []);
+  pdf.save(`PharmaTrack-${kindLabel.replace(" ", "")}-${year}-by-month-report.pdf`);
 }
